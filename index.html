@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FoodPulse — Demand Intelligence Platform</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: #22222e;
+    --accent: #ff5c2b;
+    --accent2: #ffd166;
+    --accent3: #06ffa5;
+    --accent4: #8b5cf6;
+    --text: #f0eff8;
+    --muted: #6b6b80;
+    --danger: #ff3860;
+    --warn: #ffd166;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.3;
+  }
+
+  /* Layout */
+  .shell { display: flex; min-height: 100vh; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 72px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 0;
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 100;
+    gap: 8px;
+  }
+  .sidebar-logo {
+    width: 40px; height: 40px;
+    background: var(--accent);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    color: white;
+    margin-bottom: 24px;
+    cursor: pointer;
+  }
+  .nav-item {
+    width: 44px; height: 44px;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all 0.2s;
+    position: relative;
+    font-size: 20px;
+  }
+  .nav-item:hover, .nav-item.active {
+    background: var(--surface2);
+    color: var(--accent);
+  }
+  .nav-item.active::before {
+    content: '';
+    position: absolute;
+    left: -1px;
+    width: 3px; height: 24px;
+    background: var(--accent);
+    border-radius: 0 4px 4px 0;
+  }
+  .sidebar-bottom { margin-top: auto; }
+
+  /* Main content */
+  .main {
+    margin-left: 72px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Topbar */
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+  }
+  .topbar-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: -0.5px;
+  }
+  .topbar-title span { color: var(--accent); }
+  .topbar-right { display: flex; gap: 12px; align-items: center; }
+  .badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-family: 'DM Mono', monospace;
+    color: var(--muted);
+  }
+  .badge.live {
+    border-color: var(--accent3);
+    color: var(--accent3);
+  }
+  .badge.live::before {
+    content: '● ';
+    animation: blink 1.2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .avatar {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent4), var(--accent));
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+
+  /* Page sections */
+  .page { display: none; padding: 32px; }
+  .page.active { display: block; animation: fadein 0.3s ease; }
+  @keyframes fadein { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+
+  /* Section header */
+  .section-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 24px;
+  }
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+  }
+  .section-sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .btn {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { background: #ff7043; transform: translateY(-1px); }
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); background: transparent; }
+
+  /* KPI cards */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .kpi-card:hover { border-color: var(--accent); }
+  .kpi-card::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 80px; height: 80px;
+    background: radial-gradient(circle at top right, var(--accent-color, #ff5c2b22), transparent 70%);
+    pointer-events: none;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+  }
+  .kpi-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    margin-bottom: 8px;
+  }
+  .kpi-delta {
+    font-size: 13px;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .kpi-delta.up { color: var(--accent3); }
+  .kpi-delta.down { color: var(--danger); }
+
+  /* Charts grid */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+  }
+  .chart-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+  .chart-sub { font-size: 12px; color: var(--muted); margin-bottom: 20px; }
+  canvas { max-height: 260px; }
+
+  /* Alert cards */
+  .alerts-section { margin-bottom: 24px; }
+  .alert-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warn);
+    border-radius: 12px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 10px;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+  .alert-card:hover { background: var(--surface2); }
+  .alert-card.critical { border-left-color: var(--danger); }
+  .alert-card.success { border-left-color: var(--accent3); }
+  .alert-icon { font-size: 24px; }
+  .alert-body { flex: 1; }
+  .alert-title { font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+  .alert-desc { font-size: 13px; color: var(--muted); }
+  .alert-tag {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+    font-weight: 500;
+  }
+  .alert-tag.warn { background: #ffd16622; color: var(--warn); }
+  .alert-tag.critical { background: #ff386022; color: var(--danger); }
+  .alert-tag.success { background: #06ffa522; color: var(--accent3); }
+
+  /* Table */
+  .table-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  .table-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    padding: 12px 24px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    letter-spacing: 0.5px;
+  }
+  td {
+    padding: 14px 24px;
+    font-size: 14px;
+    border-bottom: 1px solid #15151f;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+  .status-pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: 'DM Mono', monospace;
+  }
+  .status-pill.high { background: #ff5c2b22; color: var(--accent); }
+  .status-pill.medium { background: #ffd16622; color: var(--warn); }
+  .status-pill.low { background: #06ffa522; color: var(--accent3); }
+  .status-pill.critical { background: #ff386022; color: var(--danger); }
+
+  /* Chatbot */
+  .chatbot-layout {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: 16px;
+    height: calc(100vh - 140px);
+  }
+  .chat-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .chat-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .chat-bot-avatar {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--accent4));
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .chat-bot-name { font-family: 'Syne', sans-serif; font-weight: 700; }
+  .chat-bot-status { font-size: 12px; color: var(--accent3); }
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .msg {
+    display: flex;
+    gap: 10px;
+    max-width: 80%;
+  }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .msg-bubble {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 12px 16px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .msg.user .msg-bubble {
+    background: var(--accent);
+    border-color: transparent;
+    color: white;
+    border-radius: 16px 4px 16px 16px;
+  }
+  .msg.bot .msg-bubble { border-radius: 4px 16px 16px 16px; }
+  .msg-avatar {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .msg.bot .msg-avatar { background: linear-gradient(135deg, var(--accent), var(--accent4)); }
+  .msg.user .msg-avatar { background: var(--surface2); border: 1px solid var(--border); }
+  .chat-input-row {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: flex; gap: 10px;
+  }
+  .chat-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .chat-input:focus { border-color: var(--accent); }
+  .chat-input::placeholder { color: var(--muted); }
+  .send-btn {
+    background: var(--accent);
+    border: none;
+    border-radius: 12px;
+    width: 44px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 18px;
+    color: white;
+  }
+  .send-btn:hover { background: #ff7043; }
+
+  .suggestions-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  .suggestion-chip {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+    line-height: 1.4;
+  }
+  .suggestion-chip:hover { border-color: var(--accent); color: var(--accent); background: #ff5c2b11; }
+
+  /* Inventory page */
+  .inventory-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .inv-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+  .inv-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .inv-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+  .inv-name { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 16px; }
+  .inv-category { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .inv-progress-bg {
+    background: var(--surface2);
+    border-radius: 4px;
+    height: 6px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+  .inv-progress {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.6s ease;
+  }
+  .inv-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-family: 'DM Mono', monospace; }
+
+  /* Special card */
+  .special-card {
+    background: linear-gradient(135deg, #1a0f2e, #0f1a24);
+    border: 1px solid var(--accent4);
+    border-radius: 16px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .special-card::before {
+    content: '✨';
+    position: absolute;
+    right: 20px; top: 20px;
+    font-size: 32px;
+    opacity: 0.3;
+  }
+  .special-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--accent4);
+    margin-bottom: 6px;
+  }
+  .special-desc { font-size: 14px; color: #b0a8d0; line-height: 1.6; margin-bottom: 16px; }
+  .special-items { display: flex; gap: 10px; flex-wrap: wrap; }
+  .special-item {
+    background: #ffffff11;
+    border: 1px solid var(--accent4);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    color: var(--accent4);
+  }
+
+  /* Prediction page */
+  .pred-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .pred-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+  }
+
+  /* Responsive */
+  @media (max-width: 1200px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .charts-grid { grid-template-columns: 1fr; }
+    .inventory-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  /* Loading shimmer */
+  .shimmer {
+    background: linear-gradient(90deg, var(--surface) 25%, var(--surface2) 50%, var(--surface) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 8px;
+  }
+  @keyframes shimmer { 0%{background-position:200%} 100%{background-position:-200%} }
+
+  /* Typing indicator */
+  .typing-indicator { display: flex; gap: 4px; align-items: center; padding: 4px 0; }
+  .typing-dot {
+    width: 8px; height: 8px;
+    background: var(--muted);
+    border-radius: 50%;
+    animation: bounce 1.2s infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%,60%,100%{transform:none} 30%{transform:translateY(-6px)} }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* notification dot */
+  .notif-dot {
+    position: absolute;
+    top: 8px; right: 8px;
+    width: 8px; height: 8px;
+    background: var(--danger);
+    border-radius: 50%;
+    border: 2px solid var(--bg);
+  }
+
+  .page-reports .charts-grid { grid-template-columns: 1fr 1fr; }
+
+  /* Tooltip */
+  [data-tooltip] { position: relative; }
+  [data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 110%;
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    z-index: 200;
+    font-family: 'DM Sans', sans-serif;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo" onclick="navigate('dashboard')">FP</div>
+    <div class="nav-item active" data-page="dashboard" data-tooltip="Dashboard" onclick="navigate('dashboard')">📊</div>
+    <div class="nav-item" data-page="predictions" data-tooltip="Predictions" onclick="navigate('predictions')">🔮</div>
+    <div class="nav-item" data-page="inventory" data-tooltip="Inventory" onclick="navigate('inventory')" style="position:relative">
+      🥬
+      <span class="notif-dot"></span>
+    </div>
+    <div class="nav-item" data-page="chatbot" data-tooltip="AI Assistant" onclick="navigate('chatbot')">🤖</div>
+    <div class="nav-item" data-page="reports" data-tooltip="Reports" onclick="navigate('reports')">📋</div>
+    <div class="sidebar-bottom">
+      <div class="nav-item" data-tooltip="Settings" onclick="showToast('Settings coming soon')">⚙️</div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="topbar-title">Food<span>Pulse</span> Analytics</div>
+      <div class="topbar-right">
+        <div class="badge live">LIVE PIPELINE</div>
+        <div class="badge" id="clock-badge">--:--:--</div>
+        <div class="avatar" title="Admin">A</div>
+      </div>
+    </header>
+
+    <!-- DASHBOARD PAGE -->
+    <section class="page active" id="page-dashboard">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Overview Dashboard</div>
+          <div class="section-sub">Real-time food order analytics — Saturday, Feb 21 2026</div>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-ghost" onclick="refreshData()">↻ Refresh</button>
+          <button class="btn" onclick="navigate('chatbot')">🤖 Ask AI</button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="kpi-grid">
+        <div class="kpi-card" style="--accent-color:#ff5c2b22">
+          <div class="kpi-label">Today's Orders</div>
+          <div class="kpi-value" id="kpi-orders">2,847</div>
+          <div class="kpi-delta up">↑ 12.4% vs yesterday</div>
+        </div>
+        <div class="kpi-card" style="--accent-color:#06ffa522">
+          <div class="kpi-label">Revenue (₹)</div>
+          <div class="kpi-value" id="kpi-revenue">₹4.2L</div>
+          <div class="kpi-delta up">↑ 8.1% vs yesterday</div>
+        </div>
+        <div class="kpi-card" style="--accent-color:#ffd16622">
+          <div class="kpi-label">Avg Prep Time</div>
+          <div class="kpi-value">18.3<span style="font-size:18px"> min</span></div>
+          <div class="kpi-delta down">↑ 2.1 min (slow)</div>
+        </div>
+        <div class="kpi-card" style="--accent-color:#8b5cf622">
+          <div class="kpi-label">Demand Accuracy</div>
+          <div class="kpi-value">94.7<span style="font-size:18px">%</span></div>
+          <div class="kpi-delta up">↑ 1.3% this week</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-title">Hourly Order Volume & Revenue</div>
+          <div class="chart-sub">Live today vs. 7-day average</div>
+          <canvas id="chart-orders"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Category Demand</div>
+          <div class="chart-sub">Orders by food category</div>
+          <canvas id="chart-cat"></canvas>
+        </div>
+      </div>
+
+      <!-- Alerts -->
+      <div class="alerts-section">
+        <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:16px;margin-bottom:12px;">🔔 Active Alerts</div>
+        <div class="alert-card critical" onclick="navigate('inventory')">
+          <div class="alert-icon">🚨</div>
+          <div class="alert-body">
+            <div class="alert-title">Critical: Paneer stock expires in 6 hours</div>
+            <div class="alert-desc">18 kg remaining — suggest "Paneer Special Combo" as Daily Special. Potential loss: ₹2,400</div>
+          </div>
+          <span class="alert-tag critical">CRITICAL</span>
+        </div>
+        <div class="alert-card" onclick="navigate('inventory')">
+          <div class="alert-icon">⚠️</div>
+          <div class="alert-body">
+            <div class="alert-title">Mushrooms expiring tomorrow — 9 kg surplus</div>
+            <div class="alert-desc">GenAI suggests: Add "Mushroom Tikka" to lunch menu. Projected clearance: 87%</div>
+          </div>
+          <span class="alert-tag warn">WARNING</span>
+        </div>
+        <div class="alert-card success">
+          <div class="alert-icon">✅</div>
+          <div class="alert-body">
+            <div class="alert-title">Demand spike predicted: 3 PM – 5 PM (+42%)</div>
+            <div class="alert-desc">Auto-scaled Lambda functions. Kitchen alerted. Buffer stock ordered via supplier API</div>
+          </div>
+          <span class="alert-tag success">ACTION TAKEN</span>
+        </div>
+      </div>
+
+      <!-- Top items table -->
+      <div class="table-card">
+        <div class="table-header">
+          <div>
+            <div style="font-family:'Syne',sans-serif;font-weight:700">Top Performing Items Today</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px">Ranked by ML-predicted demand score</div>
+          </div>
+          <button class="btn btn-ghost" style="font-size:13px">Export CSV</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Category</th>
+              <th>Orders</th>
+              <th>Revenue</th>
+              <th>Demand Score</th>
+              <th>Trend</th>
+              <th>Stock Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Butter Chicken</b></td>
+              <td>Main Course</td>
+              <td>342</td>
+              <td>₹68,400</td>
+              <td><span style="color:var(--accent3);font-family:'DM Mono',monospace">9.4</span></td>
+              <td style="color:var(--accent3)">↑ 23%</td>
+              <td><span class="status-pill low">GOOD</span></td>
+            </tr>
+            <tr>
+              <td><b>Veg Biryani</b></td>
+              <td>Rice</td>
+              <td>289</td>
+              <td>₹43,350</td>
+              <td><span style="color:var(--accent3);font-family:'DM Mono',monospace">8.9</span></td>
+              <td style="color:var(--accent3)">↑ 15%</td>
+              <td><span class="status-pill low">GOOD</span></td>
+            </tr>
+            <tr>
+              <td><b>Paneer Tikka</b></td>
+              <td>Starter</td>
+              <td>256</td>
+              <td>₹38,400</td>
+              <td><span style="color:var(--warn);font-family:'DM Mono',monospace">7.8</span></td>
+              <td style="color:var(--accent)">→ Stable</td>
+              <td><span class="status-pill critical">EXPIRING</span></td>
+            </tr>
+            <tr>
+              <td><b>Masala Dosa</b></td>
+              <td>Breakfast</td>
+              <td>198</td>
+              <td>₹19,800</td>
+              <td><span style="color:var(--accent3);font-family:'DM Mono',monospace">8.1</span></td>
+              <td style="color:var(--accent3)">↑ 31%</td>
+              <td><span class="status-pill low">GOOD</span></td>
+            </tr>
+            <tr>
+              <td><b>Mushroom Pizza</b></td>
+              <td>Fast Food</td>
+              <td>167</td>
+              <td>₹33,400</td>
+              <td><span style="color:var(--warn);font-family:'DM Mono',monospace">6.2</span></td>
+              <td style="color:var(--danger)">↓ 8%</td>
+              <td><span class="status-pill medium">SURPLUS</span></td>
+            </tr>
+            <tr>
+              <td><b>Gulab Jamun</b></td>
+              <td>Dessert</td>
+              <td>145</td>
+              <td>₹14,500</td>
+              <td><span style="color:var(--accent3);font-family:'DM Mono',monospace">7.5</span></td>
+              <td style="color:var(--accent3)">↑ 18%</td>
+              <td><span class="status-pill low">GOOD</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PREDICTIONS PAGE -->
+    <section class="page" id="page-predictions">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Demand Predictions</div>
+          <div class="section-sub">ML-powered 7-day forecast using Spark + SageMaker</div>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-ghost">Configure Model</button>
+          <button class="btn">Run Prediction ▶</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card" style="--accent-color:#8b5cf622">
+          <div class="kpi-label">Model Accuracy (MAPE)</div>
+          <div class="kpi-value">5.3<span style="font-size:18px">%</span></div>
+          <div class="kpi-delta up">↑ XGBoost + LSTM Ensemble</div>
+        </div>
+        <div class="kpi-card" style="--accent-color:#ff5c2b22">
+          <div class="kpi-label">Next-Day Prediction</div>
+          <div class="kpi-value">3,241</div>
+          <div class="kpi-delta up">↑ 13.8% vs today</div>
+        </div>
+        <div class="kpi-card" style="--accent-color:#06ffa522">
+          <div class="kpi-label">Peak Hour (Predicted)</div>
+          <div class="kpi-value">7<span style="font-size:18px"> PM</span></div>
+          <div class="kpi-delta up">±30 min confidence</div>
+        </div>
+        <div class="kpi-card" style="--accent-color:#ffd16622">
+          <div class="kpi-label">Weekend Boost</div>
+          <div class="kpi-value">+34<span style="font-size:18px">%</span></div>
+          <div class="kpi-delta up">Sunday historically strongest</div>
+        </div>
+      </div>
+
+      <div class="pred-grid">
+        <div class="chart-card" style="grid-column:span 2">
+          <div class="chart-title">7-Day Demand Forecast</div>
+          <div class="chart-sub">Predicted orders with confidence interval band</div>
+          <canvas id="chart-forecast"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Category Prediction (Next 7 Days)</div>
+          <div class="chart-sub">Which categories will surge</div>
+          <canvas id="chart-cat-pred"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Sentiment → Demand Correlation</div>
+          <div class="chart-sub">Social/review sentiment driving demand</div>
+          <canvas id="chart-sentiment"></canvas>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-header">
+          <div>
+            <div style="font-family:'Syne',sans-serif;font-weight:700">Item-Level Predictions (Next 48 Hours)</div>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Current Stock</th>
+              <th>Predicted Demand</th>
+              <th>Stock Gap</th>
+              <th>Reorder Recommended</th>
+              <th>Confidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><b>Butter Chicken</b></td><td>85 kg</td><td>92 kg</td><td style="color:var(--danger)">-7 kg</td><td style="color:var(--danger)">YES — Order 15 kg</td><td style="color:var(--accent3);font-family:'DM Mono',monospace">96%</td></tr>
+            <tr><td><b>Paneer</b></td><td>18 kg</td><td>45 kg</td><td style="color:var(--danger)">-27 kg</td><td style="color:var(--danger)">URGENT — Expires soon!</td><td style="color:var(--accent3);font-family:'DM Mono',monospace">99%</td></tr>
+            <tr><td><b>Basmati Rice</b></td><td>120 kg</td><td>95 kg</td><td style="color:var(--accent3)">+25 kg</td><td style="color:var(--accent3)">No action needed</td><td style="color:var(--accent3);font-family:'DM Mono',monospace">91%</td></tr>
+            <tr><td><b>Mushrooms</b></td><td>9 kg</td><td>4 kg</td><td style="color:var(--warn)">+5 kg surplus</td><td style="color:var(--warn)">Create Daily Special</td><td style="color:var(--warn);font-family:'DM Mono',monospace">88%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- INVENTORY PAGE -->
+    <section class="page" id="page-inventory">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Smart Inventory</div>
+          <div class="section-sub">Expiry alerts + GenAI Daily Specials generator</div>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-ghost" onclick="showToast('Uploading stock data to S3...')">📤 Sync S3</button>
+          <button class="btn" onclick="generateSpecials()">✨ Generate Daily Specials</button>
+        </div>
+      </div>
+
+      <!-- GenAI Special Card -->
+      <div class="special-card" id="specials-card">
+        <div class="special-title">✨ AI-Generated Daily Specials — Today</div>
+        <div class="special-desc">Based on inventory expiry prediction and demand forecasting, our AI recommends the following specials to maximize clearance and revenue. Updated every 6 hours by the Lambda pipeline.</div>
+        <div class="special-items">
+          <div class="special-item">🧀 Paneer Festival Thali — ₹149</div>
+          <div class="special-item">🍄 Mushroom Stroganoff — ₹129</div>
+          <div class="special-item">🥬 Fresh Garden Bowl — ₹99</div>
+          <div class="special-item">🌶 Paneer Lababdar Combo — ₹179</div>
+        </div>
+        <div style="margin-top:14px;font-size:12px;color:var(--muted);font-family:'DM Mono',monospace">Generated by Claude via Bedrock API · Lambda trigger: 08:00 IST</div>
+      </div>
+
+      <!-- Inventory grid -->
+      <div class="inventory-grid" id="inventory-grid">
+        <!-- Populated by JS -->
+      </div>
+
+      <div class="table-card">
+        <div class="table-header">
+          <div style="font-family:'Syne',sans-serif;font-weight:700">Full Inventory Ledger</div>
+          <button class="btn btn-ghost" style="font-size:13px">+ Add Item</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Ingredient</th>
+              <th>Stock</th>
+              <th>Unit Cost</th>
+              <th>Expiry</th>
+              <th>Days Left</th>
+              <th>Status</th>
+              <th>AI Action</th>
+            </tr>
+          </thead>
+          <tbody id="inv-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CHATBOT PAGE -->
+    <section class="page" id="page-chatbot">
+      <div class="section-header">
+        <div>
+          <div class="section-title">AI Demand Insights Chatbot</div>
+          <div class="section-sub">Powered by GenAI — Connected to live order data via Bedrock API Gateway</div>
+        </div>
+      </div>
+
+      <div class="chatbot-layout">
+        <div class="chat-panel">
+          <div class="chat-header">
+            <div class="chat-bot-avatar">🤖</div>
+            <div>
+              <div class="chat-bot-name">PulseAI — Demand Intelligence</div>
+              <div class="chat-bot-status">● Online — Context: 847 orders analyzed today</div>
+            </div>
+            <div style="margin-left:auto;display:flex;gap:8px">
+              <button class="btn btn-ghost" style="font-size:12px" onclick="clearChat()">Clear</button>
+            </div>
+          </div>
+          <div class="chat-messages" id="chat-messages">
+            <div class="msg bot">
+              <div class="msg-avatar">🤖</div>
+              <div class="msg-bubble">
+                👋 Hello! I'm <strong>PulseAI</strong>, your demand intelligence assistant.<br><br>
+                I have real-time access to your order data, inventory levels, and ML predictions. I can help you understand demand trends, identify expiring stock, and suggest pricing or menu strategies.<br><br>
+                What would you like to know today?
+              </div>
+            </div>
+          </div>
+          <div class="chat-input-row">
+            <input class="chat-input" id="chat-input" placeholder="Ask about demand, inventory, predictions..." onkeydown="if(event.key==='Enter')sendMessage()">
+            <button class="send-btn" onclick="sendMessage()">↑</button>
+          </div>
+        </div>
+
+        <div class="suggestions-panel">
+          <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:15px;margin-bottom:4px">💡 Suggested Questions</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Click to ask instantly</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">What items have the highest demand predicted for tomorrow?</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">Which ingredients are at risk of expiring this week?</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">What should I run as today's Daily Special to clear surplus stock?</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">Show me demand trends for Butter Chicken over the last 7 days</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">What's causing the drop in Mushroom Pizza orders?</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">Which time slot should I discount to boost revenue today?</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">Predict demand for next Sunday</div>
+          <div class="suggestion-chip" onclick="askSuggestion(this)">Generate a restocking order list for this week</div>
+          <div style="margin-top:auto;padding-top:16px;border-top:1px solid var(--border)">
+            <div style="font-size:12px;color:var(--muted);font-family:'DM Mono',monospace">Pipeline Status</div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+              <div style="display:flex;justify-content:space-between;font-size:13px"><span>S3 Data Lake</span><span style="color:var(--accent3)">● Live</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:13px"><span>Spark Pipeline</span><span style="color:var(--accent3)">● Running</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:13px"><span>ML Model</span><span style="color:var(--accent3)">● 94.7% acc</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:13px"><span>Lambda APIs</span><span style="color:var(--accent3)">● 12ms avg</span></div>
+              <div style="display:flex;justify-content:space-between;font-size:13px"><span>Bedrock LLM</span><span style="color:var(--accent3)">● Ready</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REPORTS PAGE -->
+    <section class="page page-reports" id="page-reports">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Analytics Reports</div>
+          <div class="section-sub">Auto-generated insights exported to S3 and emailed to owners</div>
+        </div>
+        <button class="btn" onclick="showToast('📧 Report emailed to restaurant owner!')">📧 Email Report</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">This Week Revenue</div><div class="kpi-value">₹28.4L</div><div class="kpi-delta up">↑ 11% vs last week</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total Orders (Week)</div><div class="kpi-value">18,342</div><div class="kpi-delta up">↑ 9.2%</div></div>
+        <div class="kpi-card"><div class="kpi-label">Food Waste Saved</div><div class="kpi-value">₹1.8L</div><div class="kpi-delta up">Via AI Specials ↑ 34%</div></div>
+        <div class="kpi-card"><div class="kpi-label">Customer Retention</div><div class="kpi-value">72.3<span style="font-size:18px">%</span></div><div class="kpi-delta up">↑ 4.1%</div></div>
+      </div>
+
+      <div class="charts-grid" style="grid-template-columns:1fr 1fr">
+        <div class="chart-card">
+          <div class="chart-title">Weekly Revenue Trend</div>
+          <div class="chart-sub">Last 8 weeks performance</div>
+          <canvas id="chart-weekly"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Customer Order Frequency</div>
+          <div class="chart-sub">Repeat vs new customers</div>
+          <canvas id="chart-retention"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Delivery vs Dine-in vs Takeaway</div>
+          <div class="chart-sub">Channel distribution this week</div>
+          <canvas id="chart-channel"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Day-of-Week Demand Pattern</div>
+          <div class="chart-sub">Historical average orders by day</div>
+          <canvas id="chart-dow"></canvas>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Toast notification -->
+<div id="toast" style="position:fixed;bottom:32px;right:32px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px 20px;font-size:14px;z-index:9998;transform:translateY(100px);opacity:0;transition:all 0.3s;max-width:320px"></div>
+
+<script>
+// ===== NAVIGATION =====
+function navigate(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.querySelector(`[data-page="${page}"]`)?.classList.add('active');
+  if(page === 'reports') initReportCharts();
+  if(page === 'predictions') initPredictionCharts();
+}
+
+// ===== CLOCK =====
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock-badge').textContent = now.toLocaleTimeString('en-IN', {hour12: false});
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ===== TOAST =====
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.transform = 'translateY(0)';
+  t.style.opacity = '1';
+  setTimeout(() => { t.style.transform = 'translateY(100px)'; t.style.opacity = '0'; }, 3000);
+}
+
+// ===== CHARTS - DASHBOARD =====
+const chartDefaults = {
+  responsive: true, maintainAspectRatio: true,
+  plugins: { legend: { labels: { color: '#6b6b80', font: { family: 'DM Mono', size: 11 } } } },
+  scales: {
+    x: { grid: { color: '#22222e' }, ticks: { color: '#6b6b80', font: { family: 'DM Mono', size: 10 } } },
+    y: { grid: { color: '#22222e' }, ticks: { color: '#6b6b80', font: { family: 'DM Mono', size: 10 } } }
+  }
+};
+
+const hours = ['8AM','9AM','10AM','11AM','12PM','1PM','2PM','3PM','4PM','5PM','6PM','7PM','8PM'];
+const ordersToday = [45,78,110,145,220,310,280,195,230,290,340,380,310];
+const ordersAvg = [40,70,100,130,200,280,260,180,210,265,310,350,290];
+
+new Chart(document.getElementById('chart-orders'), {
+  type: 'line',
+  data: {
+    labels: hours,
+    datasets: [
+      { label: 'Today', data: ordersToday, borderColor: '#ff5c2b', backgroundColor: '#ff5c2b18', fill: true, tension: 0.4, pointRadius: 3 },
+      { label: '7-Day Avg', data: ordersAvg, borderColor: '#6b6b80', backgroundColor: 'transparent', borderDash: [4,4], tension: 0.4, pointRadius: 0 }
+    ]
+  },
+  options: { ...chartDefaults, plugins: { ...chartDefaults.plugins } }
+});
+
+new Chart(document.getElementById('chart-cat'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Main Course', 'Rice', 'Starter', 'Fast Food', 'Dessert', 'Beverages'],
+    datasets: [{ data: [35, 22, 18, 12, 8, 5], backgroundColor: ['#ff5c2b','#06ffa5','#ffd166','#8b5cf6','#ff3860','#3b82f6'], borderWidth: 0 }]
+  },
+  options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { color: '#6b6b80', font: { family: 'DM Mono', size: 10 }, padding: 12 } } }, cutout: '65%' }
+});
+
+// ===== INVENTORY DATA =====
+const inventory = [
+  { name: 'Paneer', category: 'Dairy', stock: 18, max: 60, unit: 'kg', cost: 280, expiry: '2026-02-21', daysLeft: 0 },
+  { name: 'Mushrooms', category: 'Vegetable', stock: 9, max: 25, unit: 'kg', cost: 120, expiry: '2026-02-22', daysLeft: 1 },
+  { name: 'Spinach', category: 'Vegetable', stock: 4, max: 20, unit: 'kg', cost: 40, expiry: '2026-02-22', daysLeft: 1 },
+  { name: 'Chicken', category: 'Protein', stock: 85, max: 100, unit: 'kg', cost: 350, expiry: '2026-02-23', daysLeft: 2 },
+  { name: 'Basmati Rice', category: 'Grain', stock: 120, max: 150, unit: 'kg', cost: 85, expiry: '2026-03-15', daysLeft: 22 },
+  { name: 'Tomatoes', category: 'Vegetable', stock: 30, max: 40, unit: 'kg', cost: 30, expiry: '2026-02-24', daysLeft: 3 },
+  { name: 'Onions', category: 'Vegetable', stock: 55, max: 60, unit: 'kg', cost: 25, expiry: '2026-03-05', daysLeft: 12 },
+  { name: 'Spice Mix', category: 'Spice', stock: 8, max: 15, unit: 'kg', cost: 500, expiry: '2026-06-01', daysLeft: 100 },
+];
+
+function getStatusColor(days) {
+  if(days <= 0) return '#ff3860';
+  if(days <= 1) return '#ff5c2b';
+  if(days <= 3) return '#ffd166';
+  return '#06ffa5';
+}
+function getStatusLabel(days) {
+  if(days <= 0) return { label: 'CRITICAL', cls: 'critical' };
+  if(days <= 1) return { label: 'URGENT', cls: 'high' };
+  if(days <= 3) return { label: 'WARNING', cls: 'medium' };
+  return { label: 'GOOD', cls: 'low' };
+}
+function getAIAction(item) {
+  if(item.daysLeft <= 0) return `<span style="color:var(--danger)">🚨 Create Daily Special NOW</span>`;
+  if(item.daysLeft <= 1) return `<span style="color:var(--accent)">⚡ Suggest in Specials</span>`;
+  if(item.daysLeft <= 3) return `<span style="color:var(--warn)">⚠ Monitor closely</span>`;
+  return `<span style="color:var(--muted)">— No action needed</span>`;
+}
+
+function renderInventory() {
+  const grid = document.getElementById('inventory-grid');
+  grid.innerHTML = inventory.slice(0, 6).map(item => {
+    const pct = Math.round((item.stock / item.max) * 100);
+    const color = getStatusColor(item.daysLeft);
+    const { label, cls } = getStatusLabel(item.daysLeft);
+    return `
+      <div class="inv-card">
+        <div class="inv-top">
+          <div><div class="inv-name">${item.name}</div><div class="inv-category">${item.category}</div></div>
+          <span class="status-pill ${cls}">${label}</span>
+        </div>
+        <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800">${item.stock}<span style="font-size:14px;font-weight:400;color:var(--muted)"> ${item.unit}</span></div>
+        <div class="inv-progress-bg"><div class="inv-progress" style="width:${pct}%;background:${color}"></div></div>
+        <div class="inv-meta"><span>${pct}% of max</span><span>Exp: ${item.expiry}</span></div>
+        <div style="margin-top:10px;font-size:12px">${getAIAction(item)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const tbody = document.getElementById('inv-table-body');
+  tbody.innerHTML = inventory.map(item => {
+    const { label, cls } = getStatusLabel(item.daysLeft);
+    return `<tr>
+      <td><b>${item.name}</b></td>
+      <td>${item.stock} ${item.unit}</td>
+      <td>₹${item.cost}/kg</td>
+      <td>${item.expiry}</td>
+      <td style="color:${getStatusColor(item.daysLeft)};font-family:'DM Mono',monospace;font-weight:600">${item.daysLeft} days</td>
+      <td><span class="status-pill ${cls}">${label}</span></td>
+      <td>${getAIAction(item)}</td>
+    </tr>`;
+  }).join('');
+}
+renderInventory();
+
+function generateSpecials() {
+  showToast('🤖 AI generating Daily Specials via Bedrock Lambda trigger...');
+  const card = document.getElementById('specials-card');
+  card.style.opacity = '0.5';
+  setTimeout(() => {
+    card.style.opacity = '1';
+    card.querySelector('.special-items').innerHTML = `
+      <div class="special-item">🧀 Paneer Butter Masala Feast — ₹159</div>
+      <div class="special-item">🍄 Stuffed Mushroom Caps — ₹119</div>
+      <div class="special-item">🥬 Palak Paneer Combo — ₹149</div>
+      <div class="special-item">🌶 Paneer Makhani Roll — ₹89</div>
+      <div class="special-item">🍛 Chef's Surprise Thali — ₹199</div>
+    `;
+    card.querySelector('.special-desc').textContent = 'Updated at ' + new Date().toLocaleTimeString() + ' — AI detected 6 expiring items. Suggested 5 specials targeting 94% clearance rate within 8 hours.';
+    showToast('✅ Daily Specials updated and notified to kitchen!');
+  }, 2000);
+}
+
+// ===== PREDICTION CHARTS =====
+function initPredictionCharts() {
+  if(window._predChartsDone) return;
+  window._predChartsDone = true;
+
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const predicted = [2100, 2300, 2150, 2500, 2800, 3100, 3400];
+  const upper = [2300, 2500, 2350, 2700, 3050, 3350, 3700];
+  const lower = [1900, 2100, 1950, 2300, 2550, 2850, 3100];
+
+  new Chart(document.getElementById('chart-forecast'), {
+    type: 'line',
+    data: {
+      labels: days,
+      datasets: [
+        { label: 'Predicted', data: predicted, borderColor: '#ff5c2b', backgroundColor: '#ff5c2b18', fill: false, tension: 0.4 },
+        { label: 'Upper CI', data: upper, borderColor: '#06ffa533', backgroundColor: '#06ffa511', fill: '+1', tension: 0.4, borderDash:[3,3], pointRadius:0 },
+        { label: 'Lower CI', data: lower, borderColor: '#06ffa533', backgroundColor: '#06ffa511', fill: false, tension: 0.4, borderDash:[3,3], pointRadius:0 }
+      ]
+    },
+    options: { ...chartDefaults }
+  });
+
+  new Chart(document.getElementById('chart-cat-pred'), {
+    type: 'bar',
+    data: {
+      labels: ['Main', 'Rice', 'Starter', 'Fast Food', 'Dessert'],
+      datasets: [
+        { label: 'Current', data: [850, 540, 440, 290, 195], backgroundColor: '#6b6b8055' },
+        { label: 'Predicted', data: [980, 620, 510, 270, 240], backgroundColor: '#ff5c2b' }
+      ]
+    },
+    options: { ...chartDefaults }
+  });
+
+  new Chart(document.getElementById('chart-sentiment'), {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        label: 'Items',
+        data: [
+          {x:0.8, y:342}, {x:0.75, y:289}, {x:0.65, y:198}, {x:0.55, y:167},
+          {x:0.9, y:380}, {x:0.45, y:120}, {x:0.7, y:220}
+        ],
+        backgroundColor: '#8b5cf6', pointRadius: 8
+      }]
+    },
+    options: { ...chartDefaults, scales: { x: { ...chartDefaults.scales.x, title: { display: true, text: 'Sentiment Score', color: '#6b6b80' } }, y: { ...chartDefaults.scales.y, title: { display: true, text: 'Orders', color: '#6b6b80' } } } }
+  });
+}
+
+// ===== REPORT CHARTS =====
+function initReportCharts() {
+  if(window._reportChartsDone) return;
+  window._reportChartsDone = true;
+
+  new Chart(document.getElementById('chart-weekly'), {
+    type: 'bar',
+    data: {
+      labels: ['W1','W2','W3','W4','W5','W6','W7','W8'],
+      datasets: [{ label: 'Revenue (L)', data: [18.2,19.5,21.0,22.3,24.1,25.8,26.2,28.4], backgroundColor: '#ff5c2b', borderRadius: 6 }]
+    },
+    options: { ...chartDefaults }
+  });
+
+  new Chart(document.getElementById('chart-retention'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Repeat Customers', 'New Customers'],
+      datasets: [{ data: [72.3, 27.7], backgroundColor: ['#06ffa5','#22222e'], borderWidth: 0 }]
+    },
+    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { labels: { color: '#6b6b80', font: { family: 'DM Mono', size: 11 } } } }, cutout: '65%' }
+  });
+
+  new Chart(document.getElementById('chart-channel'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Delivery', 'Dine-in', 'Takeaway'],
+      datasets: [{ data: [55, 30, 15], backgroundColor: ['#ff5c2b','#8b5cf6','#ffd166'], borderWidth: 0 }]
+    },
+    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { labels: { color: '#6b6b80', font: { family: 'DM Mono', size: 11 } } } }, cutout: '65%' }
+  });
+
+  new Chart(document.getElementById('chart-dow'), {
+    type: 'bar',
+    data: {
+      labels: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+      datasets: [{ label: 'Avg Orders', data: [1800,1950,2100,2300,2700,3200,3500], backgroundColor: ['#6b6b8066','#6b6b8066','#6b6b8066','#6b6b8066','#ff5c2b','#ff5c2b','#ff5c2b'], borderRadius: 6 }]
+    },
+    options: { ...chartDefaults }
+  });
+}
+
+// ===== CHATBOT =====
+const aiResponses = {
+  'tomorrow': "📊 **Tomorrow's Top Predictions:**\n\n• Butter Chicken: 380–420 orders (↑23%)\n• Veg Biryani: 310–340 orders (↑15%)\n• Masala Dosa: 270–300 orders (↑31% — weekend breakfast spike)\n\n⚡ Peak demand expected 7–9 PM. Recommend staffing +2 chefs from 6 PM.",
+  'expir': "🚨 **Expiring Ingredients This Week:**\n\n• 🔴 **Paneer** — Expires TODAY (18 kg, ~₹5,040 at risk)\n• 🟠 **Mushrooms** — Expires tomorrow (9 kg)\n• 🟠 **Spinach** — Expires tomorrow (4 kg)\n• 🟡 **Tomatoes** — 3 days remaining (30 kg)\n\n💡 AI Recommendation: Run 'Paneer Festival' as today's special. Projected clearance: 94%.",
+  'special': "✨ **Recommended Daily Specials to Clear Surplus:**\n\n1. 🧀 **Paneer Butter Feast Thali** — ₹149 (uses 3 kg paneer)\n2. 🍄 **Mushroom Tikka Masala** — ₹129 (uses 2.5 kg mushrooms)\n3. 🥬 **Palak Paneer Power Bowl** — ₹99 (uses spinach + paneer)\n4. 🌶 **Spicy Paneer Roll Combo** — ₹89 (high conversion)\n\n📱 Pushed to POS system. WhatsApp notification sent to 840 customers.",
+  'butter chicken': "📈 **Butter Chicken Demand — Last 7 Days:**\n\nMon: 280 | Tue: 295 | Wed: 310 | Thu: 288 | Fri: 342 | Sat: 356 | Today: 342\n\n📊 7-day growth: +22.1%\n🔮 Tomorrow prediction: 385 orders (±12)\n⚠️ Stock alert: You have 85 kg chicken. Prediction needs 92 kg. **Order 15 kg urgently.**",
+  'mushroom pizza': "📉 **Mushroom Pizza — Demand Analysis:**\n\n• Orders dropped 8% this week\n• Review sentiment score: 3.8/5 (down from 4.2)\n• Primary complaint: Delivery time (avg 42 min)\n\n💡 Suggestions:\n1. Offer 20% discount for next 48 hrs to clear mushroom stock\n2. Reduce preparation steps (pre-marinate)\n3. Partner with Zomato for featured listing today",
+  'discount': "⏰ **Best Time to Discount Today:**\n\nBased on demand forecasting:\n• **2 PM – 4 PM**: Current low (190 orders/hr). Offer 15% off to bridge the gap.\n• **11 AM**: Breakfast tail-off. Combo deal could boost 35%.\n\n💰 Recommended: 'Happy Hours 2–4 PM — 15% off all mains'\n📊 Projected revenue impact: +₹12,000 in that window",
+  'sunday': "🗓️ **Sunday Demand Forecast:**\n\n📊 Historical Sunday avg: 3,500 orders\n🔮 This Sunday prediction: 3,720 orders (±120)\n🔑 Top items: Biryani (+41%), Butter Chicken (+31%), Desserts (+55%)\n\n⚡ Prepare:\n• Staff +3 chefs from 12 PM\n• Pre-prep biryani base by 10 AM\n• Stock 120 kg chicken (↑ from usual 85 kg)\n• Activate all 4 delivery zones",
+  'restock': "📦 **Recommended Restocking Order (This Week):**\n\n| Ingredient | Current | Order Qty | Urgency |\n|---|---|---|---|\n| Paneer | 18 kg | 60 kg | 🔴 TODAY |\n| Chicken | 85 kg | 15 kg | 🟠 Tomorrow |\n| Tomatoes | 30 kg | 20 kg | 🟡 By Thu |\n| Onions | 55 kg | 10 kg | 🟢 By Fri |\n\n💡 Total estimated cost: ₹28,450\n📤 Auto-send to supplier? [Click to confirm via Lambda]"
+};
+
+function getAIResponse(msg) {
+  const lower = msg.toLowerCase();
+  for(const key in aiResponses) {
+    if(lower.includes(key)) return aiResponses[key];
+  }
+  return `🤖 I've analyzed your request: **"${msg}"**\n\nBased on today's data (2,847 orders, ₹4.2L revenue), I recommend checking your demand forecast in the Predictions tab, or asking me something specific like:\n• "What's expiring this week?"\n• "Predict demand for tomorrow"\n• "What should today's special be?"`;
+}
+
+function addMessage(text, isUser) {
+  const container = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'msg ' + (isUser ? 'user' : 'bot');
+  div.innerHTML = `
+    <div class="msg-avatar">${isUser ? '👤' : '🤖'}</div>
+    <div class="msg-bubble" style="white-space:pre-line">${text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</div>
+  `;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function addTyping() {
+  const container = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.id = 'typing';
+  div.innerHTML = `<div class="msg-avatar">🤖</div><div class="msg-bubble"><div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div></div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const msg = input.value.trim();
+  if(!msg) return;
+  input.value = '';
+  addMessage(msg, true);
+  addTyping();
+  setTimeout(() => {
+    document.getElementById('typing')?.remove();
+    addMessage(getAIResponse(msg), false);
+  }, 1200 + Math.random() * 800);
+}
+
+function askSuggestion(el) {
+  document.getElementById('chat-input').value = el.textContent;
+  navigate('chatbot');
+  setTimeout(sendMessage, 100);
+}
+
+function clearChat() {
+  document.getElementById('chat-messages').innerHTML = '';
+  addMessage('Chat cleared. How can I help you?', false);
+}
+
+function refreshData() {
+  showToast('🔄 Fetching latest data from S3 via Lambda...');
+  const kpi = document.getElementById('kpi-orders');
+  const prev = parseInt(kpi.textContent.replace(',',''));
+  const delta = Math.floor(Math.random() * 20) - 5;
+  setTimeout(() => {
+    kpi.textContent = (prev + delta).toLocaleString();
+    showToast('✅ Data refreshed from pipeline!');
+  }, 1500);
+}
+</script>
+</body>
+</html>
